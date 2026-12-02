@@ -9,10 +9,10 @@ import {
 import {
   fetchInfluencers, addInfluencer, updateInfluencer,
   deleteInfluencer, fetchContacts, seedSupabaseInfluencers,
-  getSupabaseCredentials, reinitSupabaseClient, getStoredInfluencers
+  getSupabaseCredentials, reinitSupabaseClient, getStoredInfluencers,
+  getStoredArticles, saveStoredArticles, updateInfluencersCategory
 } from '../lib/supabase';
 import { compressImage } from '../lib/imageCompressor';
-import { defaultArticles } from '../data/news';
 import ConfirmationModal from './ConfirmationModal';
 
 // ── Simulated site statistics (replace with real analytics later) ──
@@ -50,11 +50,12 @@ export default function AdminDashboard({ isOpen = true, onClose, onRefreshCatalo
   const [tab, setTab]               = useState('talents'); // defaults to talents for quick management
 
   // Data
-  const [talents, setTalents]       = useState([]);
+  const [talents, setTalents]       = useState(() => getStoredInfluencers());
   const [contacts, setContacts]     = useState([]);
-  const [articles, setArticles]     = useState(defaultArticles);
+  const [articles, setArticles]     = useState(() => getStoredArticles());
   const [loading, setLoading]       = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
+  const [saveFeedback, setSaveFeedback] = useState(null); // { type: 'success'|'warn', msg: string }
 
   // Categories CRUD
   const [categoriesList, setCategoriesList] = useState(() => {
@@ -162,15 +163,30 @@ export default function AdminDashboard({ isOpen = true, onClose, onRefreshCatalo
   const saveTalent = async (e) => {
     e.preventDefault();
     setLoading(true);
+    setSaveFeedback(null);
     try {
-      if (editingId) await updateInfluencer(editingId, form);
-      else await addInfluencer(form);
+      let res;
+      if (editingId) {
+        res = await updateInfluencer(editingId, form);
+      } else {
+        res = await addInfluencer(form);
+      }
       setTalents(getStoredInfluencers());
       if (onRefreshCatalog) onRefreshCatalog();
       setShowForm(false);
       setEditingId(null);
       setForm(blankForm);
       setPhotoInfo('');
+      const isSynced = editingId ? res?.synced : res?._synced;
+      const syncErr = editingId ? res?.error : res?._syncError;
+      if (isSynced) {
+        setSaveFeedback({ type: 'success', msg: editingId ? 'Profil mis à jour et synchronisé avec Supabase.' : 'Influenceur enregistré et publié dans le catalogue.' });
+      } else {
+        setSaveFeedback({
+          type: 'warn',
+          msg: `⚠️ Enregistré UNIQUEMENT sur cet ordinateur : il n'est PAS encore visible sur les téléphones ni les autres appareils. La base Supabase n'a pas répondu${syncErr ? ` (${syncErr})` : ''}. Il sera envoyé automatiquement au prochain chargement de l'admin quand la base fonctionnera.`
+        });
+      }
     } finally {
       setLoading(false);
     }
@@ -179,14 +195,22 @@ export default function AdminDashboard({ isOpen = true, onClose, onRefreshCatalo
   const startEdit = (t) => {
     setEditingId(t.id);
     setForm({
-      name: t.name, category: t.category, niche: t.niche,
-      followers: t.followers, followersCount: t.followersCount || 0,
-      photo: t.photo, verified: t.verified, featured: t.featured,
-      showFollowers: t.showFollowers || false,
-      engagementRate: t.engagementRate, bio: t.bio,
-      socials: t.socials || { tiktok: '', instagram: '', facebook: '', youtube: '', snapchat: '', linkedin: '' }
+      name: t.name || '', category: t.category || categoriesList[0] || 'Top influenceurs', niche: t.niche || '',
+      followers: t.followers || '', followersCount: t.followersCount || 0,
+      photo: t.photo || '', verified: Boolean(t.verified), featured: Boolean(t.featured),
+      showFollowers: Boolean(t.showFollowers),
+      engagementRate: t.engagementRate || '8.5%', bio: t.bio || '',
+      socials: {
+        tiktok: t.socials?.tiktok || '',
+        instagram: t.socials?.instagram || '',
+        facebook: t.socials?.facebook || '',
+        youtube: t.socials?.youtube || '',
+        snapchat: t.socials?.snapchat || '',
+        linkedin: t.socials?.linkedin || ''
+      }
     });
     setPhotoInfo('');
+    setSaveFeedback(null);
     setShowForm(true);
     setTab('talents');
   };
@@ -222,8 +246,15 @@ export default function AdminDashboard({ isOpen = true, onClose, onRefreshCatalo
       setPhotoInfo(`✓ Optimisé WebP : ${res.sizeKb} Ko (qualité HD, léger pour Supabase)`);
     } catch (err) {
       console.warn('Compression error, fallback:', err);
+      if (file.size > 1500 * 1024) {
+        setPhotoInfo('⚠️ Image trop lourde (>1.5 Mo) ou format non supporté. Utilisez un fichier JPG/PNG/WebP ou une URL.');
+        return;
+      }
       const reader = new FileReader();
-      reader.onloadend = () => setForm(p => ({ ...p, photo: reader.result }));
+      reader.onloadend = () => {
+        setForm(p => ({ ...p, photo: reader.result }));
+        setPhotoInfo('✓ Image chargée');
+      };
       reader.readAsDataURL(file);
     } finally {
       setCompressingPhoto(false);
@@ -247,7 +278,7 @@ export default function AdminDashboard({ isOpen = true, onClose, onRefreshCatalo
     setEditingCat({ original: cat, current: cat });
   };
 
-  const handleSaveRenameCategory = () => {
+  const handleSaveRenameCategory = async () => {
     if (!editingCat || !editingCat.current.trim()) {
       setEditingCat(null);
       return;
@@ -259,8 +290,9 @@ export default function AdminDashboard({ isOpen = true, onClose, onRefreshCatalo
       return;
     }
     setCategoriesList(prev => prev.map(c => c === oldName ? newName : c));
-    // Optionally update local talents in this category
-    setTalents(prev => prev.map(t => t.category === oldName ? { ...t, category: newName } : t));
+    const updatedTalents = await updateInfluencersCategory(oldName, newName);
+    setTalents(updatedTalents);
+    if (onRefreshCatalog) onRefreshCatalog();
     setEditingCat(null);
   };
 
@@ -283,12 +315,13 @@ export default function AdminDashboard({ isOpen = true, onClose, onRefreshCatalo
   const saveArticle = (e) => {
     e.preventDefault();
     const now = new Date().toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
-    if (editingArticleId) {
-      setArticles(prev => prev.map(a => a.id === editingArticleId ? { ...articleForm } : a));
-    } else {
-      const newArt = { ...articleForm, id: Date.now().toString(), date: now };
-      setArticles(prev => [newArt, ...prev]);
-    }
+    setArticles(prev => {
+      const next = editingArticleId
+        ? prev.map(a => a.id === editingArticleId ? { ...articleForm } : a)
+        : [{ ...articleForm, id: Date.now().toString(), date: now }, ...prev];
+      saveStoredArticles(next);
+      return next;
+    });
     setShowArticleForm(false);
     setEditingArticleId(null);
     setArticleForm(blankArticle);
@@ -308,7 +341,11 @@ export default function AdminDashboard({ isOpen = true, onClose, onRefreshCatalo
       confirmLabel: 'Oui, supprimer l\'article',
       isDanger: true,
       onConfirm: () => {
-        setArticles(prev => prev.filter(a => a.id !== id));
+        setArticles(prev => {
+          const next = prev.filter(a => a.id !== id);
+          saveStoredArticles(next);
+          return next;
+        });
       }
     });
   };
@@ -526,13 +563,29 @@ export default function AdminDashboard({ isOpen = true, onClose, onRefreshCatalo
                       />
                     </div>
                     <button
-                      onClick={() => { setEditingId(null); setForm(blankForm); setShowForm(!showForm); }}
+                      onClick={() => { setEditingId(null); setForm(blankForm); setPhotoInfo(''); setSaveFeedback(null); setShowForm(!showForm); }}
                       className="px-4 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-bold flex items-center space-x-1.5 shadow-sm"
                     >
                       <Plus className="w-4 h-4" />
                       <span>{showForm ? 'Fermer' : 'Ajouter un talent'}</span>
                     </button>
                   </div>
+
+                  {saveFeedback && (
+                    <div className={`p-3 rounded-xl border text-xs flex items-center justify-between gap-2 ${
+                      saveFeedback.type === 'success'
+                        ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
+                        : 'bg-amber-500/10 border-amber-500/30 text-amber-300'
+                    }`}>
+                      <div className="flex items-center space-x-2">
+                        {saveFeedback.type === 'success' ? <CheckCircle2 className="w-4 h-4 shrink-0" /> : <AlertCircle className="w-4 h-4 shrink-0" />}
+                        <span>{saveFeedback.msg}</span>
+                      </div>
+                      <button type="button" onClick={() => setSaveFeedback(null)} className="text-current opacity-70 hover:opacity-100">
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  )}
 
                   {/* ── ADD / EDIT FORM ── */}
                   {showForm && (
@@ -565,6 +618,9 @@ export default function AdminDashboard({ isOpen = true, onClose, onRefreshCatalo
                             {categoriesList.map(cat => (
                               <option key={cat} value={cat}>{cat}</option>
                             ))}
+                            {form.category && !categoriesList.includes(form.category) && (
+                              <option value={form.category}>{form.category}</option>
+                            )}
                           </select>
                         </div>
                         <div>
@@ -599,7 +655,7 @@ export default function AdminDashboard({ isOpen = true, onClose, onRefreshCatalo
                           <span className="text-[10px] text-emerald-400 font-mono">Format WebP ultra-léger (max ~50 Ko)</span>
                         </div>
                         <div className="flex gap-2">
-                          <input type="url" placeholder="https://... ou cliquez sur Upload" value={form.photo}
+                          <input type="text" placeholder="https://... ou cliquez sur Upload" value={form.photo}
                             onChange={e => {
                               setForm(p => ({ ...p, photo: e.target.value }));
                               setPhotoInfo('');
@@ -705,10 +761,20 @@ export default function AdminDashboard({ isOpen = true, onClose, onRefreshCatalo
                         <tbody className="divide-y divide-white/5">
                           {talents
                             .filter(t =>
-                              t.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                              t.niche.toLowerCase().includes(searchTerm.toLowerCase())
+                              (t.name || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
+                              (t.niche || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
+                              (t.category || '').toLowerCase().includes(searchTerm.toLowerCase())
                             )
-                            .map(talent => (
+                            .map(talent => {
+                              const catLower = (talent.category || '').toLowerCase();
+                              const badgeStyle = catLower.includes('top') || catLower.includes('macro')
+                                ? 'bg-[#8d1864]/30 text-pink-300 border border-[#8d1864]/40'
+                                : catLower.includes('artiste')
+                                  ? 'bg-purple-500/20 text-purple-300'
+                                  : catLower.includes('diaspora')
+                                    ? 'bg-sky-500/20 text-sky-300'
+                                    : 'bg-emerald-500/20 text-emerald-300';
+                              return (
                               <tr key={talent.id} className="hover:bg-white/[0.03]">
                                 <td className="p-3">
                                   <div className="flex items-center space-x-2.5">
@@ -716,17 +782,18 @@ export default function AdminDashboard({ isOpen = true, onClose, onRefreshCatalo
                                       className="w-9 h-9 rounded-lg object-cover border border-white/10"
                                       onError={e => { e.currentTarget.src = 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100'; }} />
                                     <div>
-                                      <div className="font-bold text-white">{talent.name}</div>
+                                      <div className="font-bold text-white flex items-center gap-1.5">
+                                        <span>{talent.name}</span>
+                                        {talent._pendingSync && (
+                                          <span className="text-[9px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 font-normal" title="Enregistré localement (Supabase hors ligne)">Local</span>
+                                        )}
+                                      </div>
                                       <div className="text-[10px] text-slate-400">{talent.featured ? '⭐ Vedette' : 'Standard'}</div>
                                     </div>
                                   </div>
                                 </td>
                                 <td className="p-3">
-                                  <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${
-                                    talent.category === 'Macro-influenceur'
-                                      ? 'bg-amber-500/20 text-amber-300'
-                                      : 'bg-emerald-500/20 text-emerald-300'
-                                  }`}>
+                                  <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${badgeStyle}`}>
                                     {talent.category}
                                   </span>
                                 </td>
@@ -744,7 +811,8 @@ export default function AdminDashboard({ isOpen = true, onClose, onRefreshCatalo
                                   </div>
                                 </td>
                               </tr>
-                            ))}
+                              );
+                            })}
                         </tbody>
                       </table>
                     </div>
@@ -868,27 +936,44 @@ export default function AdminDashboard({ isOpen = true, onClose, onRefreshCatalo
               {/* ══════ CONTACTS TAB ══════ */}
               {tab === 'contacts' && (
                 <div className="space-y-4">
-                  <h4 className="text-sm font-bold text-white">Briefs &amp; Demandes de Campagnes</h4>
+                  <h4 className="text-sm font-bold text-white">Briefs &amp; Candidatures Talents</h4>
                   {contacts.length === 0 ? (
                     <div className="text-center py-12 text-slate-400 text-xs">
-                      Aucun brief enregistré. Les formulaires soumis sur le site apparaîtront ici.
+                      Aucun brief ou candidature enregistré. Les formulaires soumis sur le site apparaîtront ici.
                     </div>
                   ) : (
-                    contacts.map((c, i) => (
-                      <div key={i} className="p-4 rounded-2xl bg-white/[0.03] border border-white/10 text-xs space-y-2">
-                        <div className="flex items-center justify-between">
-                          <span className="font-bold text-brand-300 text-sm">{c.company_name || c.companyName}</span>
-                          <span className="text-[10px] text-slate-500">{c.created_at ? new Date(c.created_at).toLocaleDateString() : ''}</span>
+                    contacts.map((c, i) => {
+                      const tType = c.talent_type || c.talentType || '';
+                      const isCandidature = tType.toLowerCase().includes('candidature');
+                      return (
+                      <div key={c.id || i} className="p-4 rounded-2xl bg-white/[0.03] border border-white/10 text-xs space-y-2">
+                        <div className="flex items-center justify-between gap-2 flex-wrap">
+                          <div className="flex items-center gap-2">
+                            <span className="font-bold text-brand-300 text-sm">{c.company_name || c.companyName}</span>
+                            {tType && (
+                              <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${
+                                isCandidature ? 'bg-emerald-500/20 text-emerald-300' : 'bg-[#8d1864]/20 text-pink-300'
+                              }`}>
+                                {tType}
+                              </span>
+                            )}
+                          </div>
+                          <span className="text-[10px] text-slate-500">{c.created_at ? new Date(c.created_at).toLocaleDateString('fr-FR') : ''}</span>
                         </div>
-                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px] text-slate-400">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 text-[11px] text-slate-400">
                           <div><strong>Contact :</strong> {c.contact_name || c.contactName}</div>
                           <div><strong>Tel :</strong> {c.phone}</div>
-                          <div><strong>Budget :</strong> {c.budget}</div>
-                          <div><strong>Objectif :</strong> {c.objective}</div>
+                          <div><strong>Email :</strong> {c.email || '—'}</div>
+                          <div><strong>{isCandidature ? 'Abonnés :' : 'Budget :'}</strong> {c.budget}</div>
                         </div>
-                        <p className="text-slate-300 bg-white/[0.02] p-2.5 rounded-xl border border-white/5">{c.message}</p>
+                        <div className="text-[11px] text-slate-400">
+                          <strong>{isCandidature ? 'Plateforme / Niche :' : 'Objectif :'}</strong> {c.objective}
+                          {(c.file_name || c.fileName) ? ` • 📎 ${c.file_name || c.fileName}` : ''}
+                        </div>
+                        <p className="text-slate-300 bg-white/[0.02] p-2.5 rounded-xl border border-white/5 whitespace-pre-line">{c.message}</p>
                       </div>
-                    ))
+                      );
+                    })
                   )}
                 </div>
               )}

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { AlertTriangle, X } from 'lucide-react';
 
 export default function ConfirmationModal({
@@ -11,11 +11,24 @@ export default function ConfirmationModal({
   onCancel,
   isDanger = true
 }) {
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleEsc = (e) => {
+      if (e.key === 'Escape' && onCancel) onCancel();
+    };
+    window.addEventListener('keydown', handleEsc);
+    return () => window.removeEventListener('keydown', handleEsc);
+  }, [isOpen, onCancel]);
+
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm animate-in fade-in duration-200">
+    <div
+      onClick={onCancel}
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm animate-in fade-in duration-200"
+    >
       <div 
+        onClick={(e) => e.stopPropagation()}
         className="relative w-full max-w-md rounded-2xl border border-white/20 bg-[#12141C] text-slate-100 p-6 shadow-2xl animate-in zoom-in-95 duration-200"
         role="dialog"
         aria-modal="true"

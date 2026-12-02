@@ -11,7 +11,7 @@ export default function ContactSection({ darkMode = true }) {
     contactName: '',
     email: '',
     phone: '',
-    budget: '1M - 3M FCFA',
+    budget: '1.000.000 - 3.000.000 FCFA',
     objective: 'Notoriété & Image de Marque',
     talentType: 'Mixte (Top Influenceurs & Créateurs de contenu)',
     message: '',
@@ -21,6 +21,7 @@ export default function ContactSection({ darkMode = true }) {
   const [submitted, setSubmitted] = useState(false);
   const [loading, setLoading] = useState(false);
   const [fileAttached, setFileAttached] = useState(null);
+  const [waUrl, setWaUrl] = useState('');
 
   const budgetOptions = [
     'Moins de 1.000.000 FCFA',
@@ -50,31 +51,35 @@ export default function ContactSection({ darkMode = true }) {
     e.preventDefault();
     setLoading(true);
 
+    const phoneAgency = "221772619754";
+    const waText = encodeURIComponent(
+      `🚀 *NOUVEAU BRIEF CAMPAGNE - SENINFLUENCEURS*\n\n` +
+      `🏢 *Entreprise :* ${formData.companyName}\n` +
+      `👤 *Contact :* ${formData.contactName}\n` +
+      `📞 *Téléphone :* ${formData.phone}\n` +
+      `✉️ *Email :* ${formData.email}\n` +
+      `💰 *Budget :* ${formData.budget}\n` +
+      `🎯 *Objectif :* ${formData.objective}\n` +
+      `🌟 *Type de talents :* ${formData.talentType}\n\n` +
+      `📝 *Détails du projet :*\n${formData.message}\n` +
+      (formData.fileName ? `📎 *Fichier :* ${formData.fileName}\n` : '') +
+      `\n_Message généré depuis seninfluenceurs.com_`
+    );
+    const targetUrl = `https://api.whatsapp.com/send?phone=+${phoneAgency}&text=${waText}`;
+    setWaUrl(targetUrl);
+
+    // Open synchronously inside submit click gesture to avoid popup blockers
     try {
-      // 1. Enregistrer dans Supabase / local
+      window.open(targetUrl, '_blank', 'noopener,noreferrer');
+    } catch {}
+
+    try {
+      // Enregistrer dans Supabase / local
       await submitContactBrief(formData);
-
-      // 2. Préparer le message WhatsApp
-      const phoneAgency = "221772619754";
-      const waText = encodeURIComponent(
-        `🚀 *NOUVEAU BRIEF CAMPAGNE - SENINFLUENCEURS*\n\n` +
-        `🏢 *Entreprise :* ${formData.companyName}\n` +
-        `👤 *Contact :* ${formData.contactName}\n` +
-        `📞 *Téléphone :* ${formData.phone}\n` +
-        `✉️ *Email :* ${formData.email}\n` +
-        `💰 *Budget :* ${formData.budget}\n` +
-        `🎯 *Objectif :* ${formData.objective}\n` +
-        `🌟 *Type de talents :* ${formData.talentType}\n\n` +
-        `📝 *Détails du projet :*\n${formData.message}\n` +
-        (formData.fileName ? `📎 *Fichier :* ${formData.fileName}\n` : '') +
-        `\n_Message généré depuis seninfluenceurs.com_`
-      );
-
-      // 3. Ouvrir WhatsApp
-      window.open(`https://api.whatsapp.com/send?phone=+${phoneAgency}&text=${waText}`, '_blank');
       setSubmitted(true);
     } catch (err) {
       console.error('Erreur soumission brief:', err);
+      setSubmitted(true);
     } finally {
       setLoading(false);
     }
@@ -202,26 +207,40 @@ export default function ContactSection({ darkMode = true }) {
                   <p className={`text-sm max-w-md mx-auto mt-2 mb-6 ${descColor}`}>
                     Votre demande a été enregistrée dans notre système et transmise sur notre ligne WhatsApp dédiée. Un chef de projet prendra contact avec vous immédiatement.
                   </p>
-                  <button
-                    onClick={() => {
-                      setSubmitted(false);
-                      setFormData({
-                        companyName: '',
-                        contactName: '',
-                        email: '',
-                        phone: '',
-                        budget: '1M - 3M FCFA',
-                        objective: 'Notoriété & Image de Marque',
-                        talentType: 'Mixte (Top Influenceurs & Créateurs de contenu)',
-                        message: '',
-                        fileName: ''
-                      });
-                      setFileAttached(null);
-                    }}
-                    className="px-6 py-2.5 rounded-xl bg-[#8d1864] hover:bg-[#751352] text-white text-xs font-semibold"
-                  >
-                    Envoyer une autre demande
-                  </button>
+                  <div className="flex flex-wrap items-center justify-center gap-3">
+                    {waUrl && (
+                      <a
+                        href={waUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="px-6 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold flex items-center space-x-2"
+                      >
+                        <MessageCircle className="w-4 h-4" />
+                        <span>Ouvrir WhatsApp</span>
+                      </a>
+                    )}
+                    <button
+                      onClick={() => {
+                        setSubmitted(false);
+                        setWaUrl('');
+                        setFormData({
+                          companyName: '',
+                          contactName: '',
+                          email: '',
+                          phone: '',
+                          budget: '1.000.000 - 3.000.000 FCFA',
+                          objective: 'Notoriété & Image de Marque',
+                          talentType: 'Mixte (Top Influenceurs & Créateurs de contenu)',
+                          message: '',
+                          fileName: ''
+                        });
+                        setFileAttached(null);
+                      }}
+                      className="px-6 py-2.5 rounded-xl bg-[#8d1864] hover:bg-[#751352] text-white text-xs font-semibold"
+                    >
+                      Envoyer une autre demande
+                    </button>
+                  </div>
                 </div>
               ) : (
                 <form onSubmit={handleSubmit} className="space-y-4">

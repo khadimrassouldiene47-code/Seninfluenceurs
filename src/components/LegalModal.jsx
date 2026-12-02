@@ -1,11 +1,23 @@
-import React from 'react';
-import { X, ShieldCheck, Scale, FileText } from 'lucide-react';
+import React, { useEffect } from 'react';
+import { X, ShieldCheck, Scale } from 'lucide-react';
 
 export default function LegalModal({ isOpen, onClose, type = 'cgu' }) {
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleEsc = (e) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleEsc);
+    return () => window.removeEventListener('keydown', handleEsc);
+  }, [isOpen, onClose]);
+
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-black/85 backdrop-blur-md overflow-y-auto animate-in fade-in duration-200">
+    <div
+      onClick={onClose}
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-black/85 backdrop-blur-md overflow-y-auto animate-in fade-in duration-200"
+    >
       <div 
         className="relative w-full max-w-2xl glass-panel rounded-3xl border border-white/20 overflow-hidden shadow-2xl bg-[#101218] my-8 animate-in zoom-in-95 duration-200 max-h-[85vh] flex flex-col"
         onClick={(e) => e.stopPropagation()}

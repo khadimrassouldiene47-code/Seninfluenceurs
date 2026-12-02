@@ -1,14 +1,61 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { 
-  X, BadgeCheck, MessageCircle, Send, Star, TrendingUp, 
-  Users, Eye, Calendar, Sparkles, ExternalLink, ShieldCheck 
+  X, BadgeCheck, MessageCircle, ExternalLink, ShieldCheck 
 } from 'lucide-react';
 
-export default function InfluencerModal({ influencer, onClose, darkMode }) {
-  if (!influencer) return null;
+function normalizeSocialUrl(platform, value) {
+  const raw = (value || '').trim();
+  if (!raw) return null;
+  if (/^https?:\/\//i.test(raw)) return raw;
+  const cleanHandle = raw.replace(/^@/, '');
+  if (raw.includes('.')) return `https://${raw}`;
+  switch (platform) {
+    case 'tiktok': return `https://www.tiktok.com/@${cleanHandle}`;
+    case 'instagram': return `https://www.instagram.com/${cleanHandle}`;
+    case 'youtube': return `https://www.youtube.com/@${cleanHandle}`;
+    case 'facebook': return `https://www.facebook.com/${cleanHandle}`;
+    case 'snapchat': return `https://www.snapchat.com/add/${cleanHandle}`;
+    case 'linkedin': return `https://www.linkedin.com/in/${cleanHandle}`;
+    default: return null;
+  }
+}
 
+export default function InfluencerModal({ influencer, onClose, darkMode }) {
   const [selectedCampaignType, setSelectedCampaignType] = useState('placement');
   const [customNotes, setCustomNotes] = useState('');
+
+  useEffect(() => {
+    if (!influencer) return;
+    setSelectedCampaignType('placement');
+    setCustomNotes('');
+    const handleEsc = (e) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleEsc);
+    return () => window.removeEventListener('keydown', handleEsc);
+  }, [influencer, onClose]);
+
+  if (!influencer) return null;
+
+  const socials = influencer.socials || {};
+  const explicitSocials = [
+    { name: 'TikTok', url: normalizeSocialUrl('tiktok', socials.tiktok) },
+    { name: 'Instagram', url: normalizeSocialUrl('instagram', socials.instagram) },
+    { name: 'YouTube', url: normalizeSocialUrl('youtube', socials.youtube) },
+    { name: 'Facebook', url: normalizeSocialUrl('facebook', socials.facebook) },
+    { name: 'Snapchat', url: normalizeSocialUrl('snapchat', socials.snapchat) },
+    { name: 'LinkedIn', url: normalizeSocialUrl('linkedin', socials.linkedin) },
+  ].filter(p => p.url && p.url !== 'https://facebook.com' && p.url !== 'https://www.facebook.com');
+
+  const cleanSlug = (influencer.name || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  const socialPlatforms = explicitSocials.length > 0
+    ? explicitSocials
+    : (cleanSlug
+      ? [
+          { name: 'TikTok', url: `https://www.tiktok.com/@${cleanSlug}` },
+          { name: 'Instagram', url: `https://www.instagram.com/${cleanSlug}` }
+        ]
+      : []);
 
   const campaignOptions = [
     {
@@ -43,7 +90,10 @@ export default function InfluencerModal({ influencer, onClose, darkMode }) {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 overflow-y-auto bg-black/80 backdrop-blur-md animate-in fade-in duration-200">
+    <div
+      onClick={onClose}
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 overflow-y-auto bg-black/80 backdrop-blur-md animate-in fade-in duration-200"
+    >
       
       <div 
         className={`relative w-full max-w-3xl rounded-3xl overflow-hidden shadow-2xl my-8 animate-in zoom-in-95 duration-300 border ${darkMode ? 'bg-[#101218] border-white/20' : 'bg-white border-gray-200'}`}
@@ -66,9 +116,12 @@ export default function InfluencerModal({ influencer, onClose, darkMode }) {
             <div>
               <div className="relative aspect-[3/4] w-full rounded-2xl overflow-hidden border border-white/15 shadow-xl bg-slate-950">
                 <img
-                  src={influencer.photo}
+                  src={influencer.photo || "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=600&auto=format&fit=crop&q=80"}
                   alt={influencer.name}
                   className="w-full h-full object-cover object-top"
+                  onError={e => {
+                    e.currentTarget.src = "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=600&auto=format&fit=crop&q=80";
+                  }}
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent" />
                 
@@ -115,12 +168,7 @@ export default function InfluencerModal({ influencer, onClose, darkMode }) {
                 Plateformes actives
               </span>
               <div className="flex flex-wrap gap-2">
-                {[
-                  { name: 'TikTok', url: influencer.socials?.tiktok || (influencer.name ? `https://tiktok.com/@${influencer.name.toLowerCase().replace(/[^a-z0-9]/g, '')}` : null) },
-                  { name: 'Instagram', url: influencer.socials?.instagram || (influencer.name ? `https://instagram.com/${influencer.name.toLowerCase().replace(/[^a-z0-9]/g, '')}` : null) },
-                  { name: 'YouTube', url: influencer.socials?.youtube },
-                  { name: 'Facebook', url: influencer.socials?.facebook }
-                ].filter(p => p.url && p.url !== 'https://facebook.com').map(p => (
+                {socialPlatforms.map(p => (
                   <a
                     key={p.name}
                     href={p.url}

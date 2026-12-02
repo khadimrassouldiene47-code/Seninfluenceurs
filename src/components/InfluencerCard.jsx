@@ -30,7 +30,7 @@ export default function InfluencerCard({ influencer, onSelect, darkMode }) {
           className="relative aspect-[3/4] w-full rounded-xl overflow-hidden cursor-pointer bg-slate-900"
         >
           <img
-            src={influencer.photo}
+            src={influencer.photo || "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=600&auto=format&fit=crop&q=80"}
             alt={influencer.name}
             className="w-full h-full object-cover object-top transition-transform duration-500 group-hover:scale-105"
             loading="lazy"
@@ -51,6 +51,19 @@ export default function InfluencerCard({ influencer, onSelect, darkMode }) {
               </span>
             )}
           </div>
+
+          {influencer.showFollowers && influencer.followers && (
+            <div className="absolute bottom-2 left-2 right-2 flex items-center justify-between text-[10px] font-semibold text-white">
+              <span className="px-2 py-0.5 rounded-full bg-black/60 backdrop-blur-md border border-white/15">
+                {influencer.followers} abonnés
+              </span>
+              {influencer.engagementRate && (
+                <span className="px-2 py-0.5 rounded-full bg-emerald-500/25 text-emerald-200 backdrop-blur-md border border-emerald-400/30">
+                  {influencer.engagementRate}
+                </span>
+              )}
+            </div>
+          )}
 
 
         </div>

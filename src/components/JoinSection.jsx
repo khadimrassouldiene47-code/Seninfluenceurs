@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { Sparkles, Send, CheckCircle2, User, Mail, Phone, Globe, Instagram, AtSign, Award } from 'lucide-react';
+import { Sparkles, Send, CheckCircle2, MessageCircle } from 'lucide-react';
+import { submitContactBrief } from '../lib/supabase';
 
 export default function JoinSection({ darkMode = true }) {
   const [formData, setFormData] = useState({
@@ -18,8 +19,9 @@ export default function JoinSection({ darkMode = true }) {
 
   const [submitted, setSubmitted] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [waUrl, setWaUrl] = useState('');
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     setLoading(true);
 
@@ -39,11 +41,36 @@ export default function JoinSection({ darkMode = true }) {
       `\n_Candidature transmise via seninfluenceurs.com_`
     );
 
-    setTimeout(() => {
+    const targetUrl = `https://api.whatsapp.com/send?phone=+221772619754&text=${message}`;
+    setWaUrl(targetUrl);
+
+    // Open synchronously inside click gesture to avoid browser popup blockers
+    try {
+      window.open(targetUrl, '_blank', 'noopener,noreferrer');
+    } catch {}
+
+    try {
+      await submitContactBrief({
+        companyName: `[CANDIDATURE] ${formData.stageName || formData.fullName}`,
+        contactName: formData.fullName,
+        email: formData.email,
+        phone: formData.phone,
+        budget: formData.followersRange,
+        objective: `${formData.primaryPlatform} • ${formData.niche}`,
+        talentType: 'Candidature Talent',
+        message:
+          `Pseudo : ${formData.stageName || formData.fullName}\n` +
+          `Handle / Lien : ${formData.handle}\n` +
+          `Localisation : ${formData.location}\n` +
+          (formData.portfolioUrl ? `Portfolio : ${formData.portfolioUrl}\n` : '') +
+          (formData.motivation ? `Motivation : ${formData.motivation}` : '')
+      });
+    } catch (err) {
+      console.warn('Candidature save warning:', err);
+    } finally {
       setLoading(false);
       setSubmitted(true);
-      window.open(`https://api.whatsapp.com/send?phone=+221772619754&text=${message}`, '_blank');
-    }, 400);
+    }
   };
 
   const sectionBg  = darkMode ? 'bg-[#0B0C10] border-white/5' : 'bg-gray-50 border-gray-200';
@@ -84,19 +111,37 @@ export default function JoinSection({ darkMode = true }) {
               <p className={`text-sm max-w-md mx-auto ${descColor}`}>
                 Votre profil a été transmis à notre équipe de détection de talents. Nous analysons vos métriques et nous vous contacterons sous 48h sur WhatsApp.
               </p>
-              <button
-                onClick={() => {
-                  setSubmitted(false);
-                  setFormData({
-                    fullName: '', stageName: '', email: '', phone: '',
-                    primaryPlatform: 'TikTok', handle: '', niche: 'Humour & Comédie',
-                    followersRange: '50K - 200K', location: 'Dakar', portfolioUrl: '', motivation: ''
-                  });
-                }}
-                className="mt-4 px-6 py-2.5 rounded-xl bg-white/5 hover:bg-white/10 text-xs font-semibold text-white border border-white/10 transition-colors"
-              >
-                Soumettre une autre candidature
-              </button>
+              <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+                {waUrl && (
+                  <a
+                    href={waUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="px-6 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold text-white flex items-center space-x-2 transition-colors shadow-md"
+                  >
+                    <MessageCircle className="w-4 h-4" />
+                    <span>Valider sur WhatsApp</span>
+                  </a>
+                )}
+                <button
+                  onClick={() => {
+                    setSubmitted(false);
+                    setWaUrl('');
+                    setFormData({
+                      fullName: '', stageName: '', email: '', phone: '',
+                      primaryPlatform: 'TikTok', handle: '', niche: 'Humour & Comédie',
+                      followersRange: '50K - 200K', location: 'Dakar', portfolioUrl: '', motivation: ''
+                    });
+                  }}
+                  className={`px-6 py-2.5 rounded-xl text-xs font-semibold border transition-colors cursor-pointer ${
+                    darkMode
+                      ? 'bg-white/5 hover:bg-white/10 text-white border-white/10'
+                      : 'bg-gray-100 hover:bg-gray-200 text-gray-800 border-gray-200'
+                  }`}
+                >
+                  Soumettre une autre candidature
+                </button>
+              </div>
             </div>
           ) : (
             <form onSubmit={handleSubmit} className="space-y-6">
@@ -232,7 +277,7 @@ export default function JoinSection({ darkMode = true }) {
               <div>
                 <label className={`block text-xs font-semibold mb-1.5 ${labelColor}`}>Lien Portfolio, Drive ou Meilleure Vidéo (optionnel)</label>
                 <input
-                  type="url"
+                  type="text"
                   placeholder="https://drive.google.com/... ou lien TikTok/Reel"
                   value={formData.portfolioUrl}
                   onChange={e => setFormData({ ...formData, portfolioUrl: e.target.value })}

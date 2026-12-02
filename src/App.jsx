@@ -152,11 +152,9 @@ export default function App() {
           isPage={true}
           isOpen={true}
           onClose={() => go('home')}
-          onRefreshCatalog={() =>
-            fetchInfluencers()
-              .then(data => { if (data?.length) setInfluencers(data); })
-              .catch(() => {})
-          }
+          onRefreshCatalog={() => {
+            setInfluencers(getStoredInfluencers());
+          }}
         />
       </div>
     );
@@ -274,6 +272,7 @@ export default function App() {
         onClose={() => setIsSearchOpen(false)}
         onSelectInfluencer={setSelectedInfluencer}
         onNavigate={go}
+        influencers={influencers}
         darkMode={darkMode}
       />
 

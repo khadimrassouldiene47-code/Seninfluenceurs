@@ -49,7 +49,7 @@ export default function Navbar({ activePage, setActivePage, onOpenSearch, darkMo
 
           {/* ——— LOGO ——— */}
           <button onClick={() => go('home')} className="flex items-center space-x-2.5 group">
-            <div className="w-10 h-10 rounded-xl overflow-hidden border border-white/20 dark:border-white/20 bg-white shadow-sm group-hover:scale-105 transition-transform">
+            <div className={`w-10 h-10 rounded-xl overflow-hidden border bg-white shadow-sm group-hover:scale-105 transition-transform ${darkMode ? 'border-white/20' : 'border-gray-200'}`}>
               <img
                 src="/logo.png"
                 alt="SENINFLUENCEURS Logo"
@@ -173,7 +173,7 @@ export default function Navbar({ activePage, setActivePage, onOpenSearch, darkMo
               </button>
             ))}
 
-            <div className="pt-3 border-t border-white/10">
+            <div className={`pt-3 border-t ${darkMode ? 'border-white/10' : 'border-gray-200'}`}>
               <a
                 href="https://api.whatsapp.com/send?phone=+221772619754"
                 target="_blank"

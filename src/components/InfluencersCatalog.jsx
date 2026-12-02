@@ -54,21 +54,27 @@ export default function InfluencersCatalog({ influencers, onSelectInfluencer, da
           const catNorm = category.toLowerCase().trim();
           const itemCat = (item.category || '').toLowerCase().trim();
           const itemNiche = (item.niche || '').toLowerCase().trim();
-          matchCat = itemCat === catNorm || itemCat.includes(catNorm) || itemNiche.includes(catNorm);
+          matchCat =
+            itemCat === catNorm ||
+            itemCat.includes(catNorm) ||
+            (catNorm === 'influenceurs' && itemCat.includes('influenceur')) ||
+            (catNorm === 'top influenceurs' && itemCat.includes('macro')) ||
+            itemNiche.includes(catNorm);
         }
 
         let matchQ = true;
         if (searchQuery.trim()) {
           const q = searchQuery.toLowerCase();
-          matchQ = item.name.toLowerCase().includes(q)
-               || item.niche.toLowerCase().includes(q)
-               || (item.bio && item.bio.toLowerCase().includes(q));
+          matchQ = (item.name || '').toLowerCase().includes(q)
+               || (item.niche || '').toLowerCase().includes(q)
+               || (item.category || '').toLowerCase().includes(q)
+               || (item.bio || '').toLowerCase().includes(q);
         }
         return matchCat && matchQ;
       })
       .sort((a, b) => {
         if (sortBy === "followers")   return (b.followersCount || 0) - (a.followersCount || 0);
-        if (sortBy === "name")        return a.name.localeCompare(b.name);
+        if (sortBy === "name")        return (a.name || '').localeCompare(b.name || '');
         if (sortBy === "engagement")  return (parseFloat(b.engagementRate) || 0) - (parseFloat(a.engagementRate) || 0);
         return 0;
       });

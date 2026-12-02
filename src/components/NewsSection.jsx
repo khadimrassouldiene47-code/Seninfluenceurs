@@ -1,25 +1,48 @@
-import React, { useState } from 'react';
-import { defaultArticles } from '../data/news';
+import React, { useState, useEffect } from 'react';
+import { getStoredArticles } from '../lib/supabase';
 import { Newspaper, Calendar, Clock, ArrowRight, X, ExternalLink, Sparkles } from 'lucide-react';
 
 // Show only top 6 on homepage, full list on news page
 const INITIAL_SHOW = 6;
 
 export default function NewsSection({ darkMode = true, fullPage = false }) {
+  const [articles, setArticles] = useState(() => getStoredArticles());
   const [selectedArticle, setSelectedArticle] = useState(null);
   const [showAll, setShowAll] = useState(fullPage);
 
+  useEffect(() => {
+    const syncArticles = (e) => {
+      if (Array.isArray(e?.detail)) setArticles(e.detail);
+      else setArticles(getStoredArticles());
+    };
+    window.addEventListener('articles-updated', syncArticles);
+    window.addEventListener('storage', syncArticles);
+    return () => {
+      window.removeEventListener('articles-updated', syncArticles);
+      window.removeEventListener('storage', syncArticles);
+    };
+  }, []);
+
   // Auto-open article if URL matches /news/view/:id
-  React.useEffect(() => {
+  useEffect(() => {
     const path = window.location.pathname;
     const match = path.match(/\/news\/view\/(\d+)/);
     if (match && match[1]) {
-      const art = defaultArticles.find(a => a.id === match[1]);
+      const art = articles.find(a => String(a.id) === String(match[1]));
       if (art) {
         setSelectedArticle(art);
       }
     }
-  }, []);
+  }, [articles]);
+
+  useEffect(() => {
+    if (!selectedArticle) return;
+    const handleEsc = (e) => {
+      if (e.key === 'Escape') closeArticle();
+    };
+    window.addEventListener('keydown', handleEsc);
+    return () => window.removeEventListener('keydown', handleEsc);
+  }, [selectedArticle, fullPage]);
 
   const openArticle = (art) => {
     setSelectedArticle(art);
@@ -31,11 +54,11 @@ export default function NewsSection({ darkMode = true, fullPage = false }) {
   const closeArticle = () => {
     setSelectedArticle(null);
     if (window.history && window.history.pushState) {
-      window.history.pushState(null, '', window.location.pathname.startsWith('/news') ? '/news' : '/');
+      window.history.pushState(null, '', fullPage ? '/news' : '/');
     }
   };
 
-  const visibleArticles = showAll ? defaultArticles : defaultArticles.slice(0, INITIAL_SHOW);
+  const visibleArticles = showAll ? articles : articles.slice(0, INITIAL_SHOW);
 
   const sectionBg  = darkMode ? 'bg-[#0B0C10] border-white/5' : 'bg-white border-gray-200';
   const cardBg     = darkMode ? 'bg-[#12141A] border-white/10 hover:border-[#8d1864]/50' : 'bg-gray-50 border-gray-200 hover:border-[#8d1864]/50 shadow-sm';
@@ -64,7 +87,7 @@ export default function NewsSection({ darkMode = true, fullPage = false }) {
 
           <div className="mt-4 md:mt-0">
             <span className={`text-xs ${mutedColor}`}>
-              Édité par <strong className={titleColor}>SN MAGAZINE</strong> • {defaultArticles.length} articles
+              Édité par <strong className={titleColor}>SN MAGAZINE</strong> • {articles.length} articles
             </span>
           </div>
         </div>
@@ -131,14 +154,14 @@ export default function NewsSection({ darkMode = true, fullPage = false }) {
         </div>
 
         {/* Show More */}
-        {!showAll && defaultArticles.length > INITIAL_SHOW && (
+        {!showAll && articles.length > INITIAL_SHOW && (
           <div className="mt-10 text-center">
             <button
               onClick={() => setShowAll(true)}
               className="inline-flex items-center space-x-2 px-6 py-3 rounded-xl bg-[#8d1864] hover:bg-[#751352] text-white text-xs font-bold shadow-md shadow-[#8d1864]/25 transition-all hover:scale-105"
             >
               <Sparkles className="w-4 h-4" />
-              <span>Voir tous les articles ({defaultArticles.length})</span>
+              <span>Voir tous les articles ({articles.length})</span>
             </button>
           </div>
         )}

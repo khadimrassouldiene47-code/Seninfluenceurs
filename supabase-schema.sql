@@ -60,6 +60,22 @@ ALTER TABLE public.influencers ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.contacts ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.articles ENABLE ROW LEVEL SECURITY;
 
+-- Droits d'accès pour la clé publique du site (anon)
+GRANT USAGE ON SCHEMA public TO anon, authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.influencers TO anon, authenticated;
+GRANT SELECT, INSERT ON public.contacts TO anon, authenticated;
+GRANT SELECT ON public.articles TO anon, authenticated;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO anon, authenticated;
+
+-- Supprime les anciennes politiques pour pouvoir relancer ce script sans erreur
+DROP POLICY IF EXISTS "Lecture publique influenceurs" ON public.influencers;
+DROP POLICY IF EXISTS "Insertion publique influenceurs" ON public.influencers;
+DROP POLICY IF EXISTS "Mise à jour influenceurs" ON public.influencers;
+DROP POLICY IF EXISTS "Suppression influenceurs" ON public.influencers;
+DROP POLICY IF EXISTS "Lecture publique articles" ON public.articles;
+DROP POLICY IF EXISTS "Envoi de brief public" ON public.contacts;
+DROP POLICY IF EXISTS "Consultation des briefs" ON public.contacts;
+
 -- Politiques RLS : Lecture publique de tous les influenceurs et articles
 CREATE POLICY "Lecture publique influenceurs" ON public.influencers
     FOR SELECT USING (true);
@@ -289,3 +305,14 @@ ON CONFLICT (id) DO UPDATE SET
   engagement_rate = EXCLUDED.engagement_rate,
   bio = EXCLUDED.bio,
   socials = EXCLUDED.socials;
+
+-- IMPORTANT : les lignes ci-dessus ont des id fixés à la main.
+-- On avance le compteur automatique après le plus grand id, sinon les
+-- influenceurs créés depuis l'admin recevraient un id déjà pris (erreur "duplicate key").
+SELECT setval(
+  pg_get_serial_sequence('public.influencers', 'id'),
+  (SELECT COALESCE(MAX(id), 1) FROM public.influencers)
+);
+
+-- Recharge le cache de l'API pour que les tables soient visibles immédiatement
+NOTIFY pgrst, 'reload schema';
